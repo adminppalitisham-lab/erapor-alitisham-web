@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migrasi Data · E-Rapor Pondok</title>
+<link rel="icon" href="data:,">
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #eef2f7; color: #0f172a; }
+  main { max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  .kartu { background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 1px 3px rgba(15,23,42,.08); margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { line-height: 1.6; color: #475569; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  input[type=text], input[type=password] { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; }
+  input[type=file] { margin-top: 4px; }
+  button { margin-top: 16px; padding: 11px 18px; border: 0; border-radius: 10px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button:disabled { background: #94a3b8; cursor: default; }
+  .peringatan { background: #fff7ed; color: #9a3412; border-radius: 10px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+  #log { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; white-space: pre-wrap; min-height: 60px; max-height: 320px; overflow: auto; }
+  .ok { color: #4ade80; } .gagal { color: #f87171; }
+  a { color: #16a34a; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kartu">
+    <h1>Migrasi data dari Google Spreadsheet</h1>
+    <p>Halaman ini memindahkan seluruh isi spreadsheet E-Rapor (file <b>.xlsx</b> hasil <i>File → Download → Microsoft Excel</i>) ke database versi web.</p>
+    <div class="peringatan"><b>Perhatian:</b> setiap sheet di database akan <b>diganti</b> dengan isi sheet yang sama dari file. Setelah selesai, login memakai akun & password dari aplikasi lama. Jalankan lagi kapan saja untuk menyalin data terbaru dari Apps Script.</div>
+  </div>
+
+  <div class="kartu">
+    <label for="u">Username admin (versi web)</label>
+    <input id="u" type="text" autocomplete="username" value="admin">
+    <label for="p">Password</label>
+    <input id="p" type="password" autocomplete="current-password" placeholder="Pertama kali: admin123">
+    <label for="f">File spreadsheet (.xlsx)</label>
+    <input id="f" type="file" accept=".xlsx">
+    <br><button id="mulai">Mulai impor</button>
+  </div>
+
+  <div class="kartu">
+    <div id="log">Menunggu…</div>
+    <p style="margin-top:12px"><a href="/">← Kembali ke aplikasi</a></p>
+  </div>
+</main>
+<script>
+const BATAS = 1500000; // ukuran JSON per kiriman (di bawah batas 4,5 MB Vercel)
+const log = document.getElementById('log');
+function tulis(t, kelas) { const s = document.createElement('div'); if (kelas) s.className = kelas; s.textContent = t; if (log.textContent === 'Menunggu…') log.textContent = ''; log.appendChild(s); log.scrollTop = log.scrollHeight; }
+
+async function rpc(fn, args) {
+  const r = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn: fn, args: args }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.pesan || 'Gagal');
+  return j.hasil;
+}
+
+function teksSel(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) {
+    const p = function (n) { return String(n).padStart(2, '0'); };
+    return v.getUTCFullYear() + '-' + p(v.getUTCMonth() + 1) + '-' + p(v.getUTCDate()) + (v.getUTCHours() || v.getUTCMinutes() ? ' ' + p(v.getUTCHours()) + ':' + p(v.getUTCMinutes()) : '');
+  }
+  if (typeof v === 'object') {
+    if (v.richText) return v.richText.map(function (x) { return x.text; }).join('');
+    if (v.text !== undefined) return String(v.text);
+    if (v.result !== undefined) return teksSel(v.result);
+    if (v.error) return '';
+  }
+  return String(v).trim();
+}
+
+function bacaSheet(ws) {
+  const kolom = [];
+  const kepala = ws.getRow(1);
+  for (let c = 1; c <= ws.columnCount; c++) kolom.push(teksSel(kepala.getCell(c).value));
+  while (kolom.length && !kolom[kolom.length - 1]) kolom.pop();
+  const baris = [];
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const data = {};
+    let isi = false;
+    kolom.forEach(function (h, i) {
+      if (!h) return;
+      const v = teksSel(row.getCell(i + 1).value);
+      if (v !== '') { data[h] = v; isi = true; }
+    });
+    if (isi) baris.push(['m' + String(r).padStart(6, '0'), r, data]);
+  }
+  return { kolom: kolom, baris: baris };
+}
+
+document.getElementById('mulai').onclick = async function () {
+  const btn = this, file = document.getElementById('f').files[0];
+  const un = document.getElementById('u').value.trim(), pw = document.getElementById('p').value;
+  if (!file) { alert('Pilih file .xlsx dulu.'); return; }
+  if (!un || !pw) { alert('Isi username dan password admin.'); return; }
+  btn.disabled = true;
+  log.textContent = '';
+  try {
+    tulis('Login sebagai ' + un + '…');
+    const lg = await rpc('login', [un, pw]);
+    if (!lg || !lg.ok) throw new Error(lg && lg.pesan || 'Login gagal');
+    const token = lg.data.token;
+    tulis('Membaca file ' + file.name + '…');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    // Users diimpor paling akhir agar sesi admin tetap berlaku selama impor
+    const daftar = wb.worksheets.slice().sort(function (a, b) { return (a.name === 'Users') - (b.name === 'Users'); });
+    let total = 0;
+    for (const ws of daftar) {
+      if (!/^[A-Za-z0-9_ ]{1,60}$/.test(ws.name)) { tulis('Lewati sheet "' + ws.name + '" (nama tidak dikenal)'); continue; }
+      const sh = bacaSheet(ws);
+      if (!sh.kolom.length) { tulis('Lewati sheet ' + ws.name + ' (kosong)'); continue; }
+      // Potong per ukuran kiriman
+      const potong = [];
+      let kini = [], ukuran = 0;
+      sh.baris.forEach(function (b) {
+        const u = JSON.stringify(b).length;
+        if (kini.length && ukuran + u > BATAS) { potong.push(kini); kini = []; ukuran = 0; }
+        kini.push(b); ukuran += u;
+      });
+      potong.push(kini);
+      let n = 0;
+      for (let i = 0; i < potong.length; i++) {
+        const h = await rpc('migrasi', [token, { sheet: ws.name, kolom: sh.kolom, baris: potong[i], mulai: i === 0 }]);
+        n += h.baris;
+      }
+      total += n;
+      tulis('✓ ' + ws.name + ': ' + n + ' baris', 'ok');
+    }
+    tulis('Selesai. ' + total + ' baris dipindahkan. Silakan buka aplikasi dan login dengan akun lama.', 'ok');
+  } catch (e) {
+    tulis('✗ ' + e.message, 'gagal');
+  } finally {
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

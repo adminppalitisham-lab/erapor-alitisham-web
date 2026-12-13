@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unduh Cadangan · E-Rapor Pondok</title>
+<link rel="icon" href="data:,">
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #eef2f7; color: #0f172a; }
+  main { max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  .kartu { background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 1px 3px rgba(15,23,42,.08); margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { line-height: 1.6; color: #475569; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  input[type=text], input[type=password] { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; }
+  button { margin-top: 16px; padding: 11px 18px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button:disabled { background: #94a3b8; cursor: default; }
+  .info { background: #eff6ff; color: #1e3a8a; border-radius: 10px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+  #log { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; white-space: pre-wrap; min-height: 60px; max-height: 320px; overflow: auto; }
+  .ok { color: #4ade80; } .gagal { color: #f87171; }
+  a { color: #2563eb; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kartu">
+    <h1>Unduh cadangan data</h1>
+    <p>Seluruh data E-Rapor (santri, pengguna, nilai, tahfidz, pengaturan, logo, foto) diunduh sebagai satu file <b>.xlsx</b> dengan susunan sheet yang sama seperti spreadsheet Apps Script.</p>
+    <div class="info">Simpan file ini di tempat aman (Google Drive / flashdisk), misalnya setiap akhir semester. Bila suatu saat data perlu dipulihkan, unggah file ini lewat halaman <a href="/migrasi.html">Migrasi data</a>.<br>File berisi data pribadi santri dan sandi terenkripsi — jangan dibagikan.</div>
+  </div>
+
+  <div class="kartu">
+    <label for="u">Username admin</label>
+    <input id="u" type="text" autocomplete="username">
+    <label for="p">Password</label>
+    <input id="p" type="password" autocomplete="current-password">
+    <br><button id="unduh">Unduh cadangan (.xlsx)</button>
+  </div>
+
+  <div class="kartu">
+    <div id="log">Menunggu…</div>
+    <p style="margin-top:12px"><a href="/">← Kembali ke aplikasi</a></p>
+  </div>
+</main>
+<script>
+const log = document.getElementById('log');
+function tulis(t, kelas) { const s = document.createElement('div'); if (kelas) s.className = kelas; s.textContent = t; if (log.textContent === 'Menunggu…') log.textContent = ''; log.appendChild(s); log.scrollTop = log.scrollHeight; }
+
+async function rpc(fn, args) {
+  const r = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn: fn, args: args }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.pesan || 'Gagal');
+  return j.hasil;
+}
+
+/* ---------- Penulis .xlsx sederhana (teks inline, dibuka Excel / Google Sheets) ---------- */
+function esc(s) {
+  return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function namaKolom(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function xmlSheet(kolom, baris) {
+  const out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>'];
+  const sel = function (r, c, v) { return v === '' || v == null ? '' : '<c r="' + namaKolom(c) + r + '" t="inlineStr"' + (r === 1 ? ' s="1"' : '') + '><is><t xml:space="preserve">' + esc(v) + '</t></is></c>'; };
+  out.push('<row r="1">' + kolom.map(function (h, c) { return sel(1, c, h); }).join('') + '</row>');
+  baris.forEach(function (d, i) {
+    const r = i + 2;
+    out.push('<row r="' + r + '">' + kolom.map(function (h, c) { return h ? sel(r, c, d[h]) : ''; }).join('') + '</row>');
+  });
+  out.push('</sheetData></worksheet>');
+  return out.join('');
+}
+async function buatXlsx(daftar) { // [{nama, kolom, baris}]
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    daftar.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  zip.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+    daftar.map(function (s, i) { return '<sheet name="' + esc(s.nama) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    daftar.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+    '<Relationship Id="rId' + (daftar.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  zip.file('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+  daftar.forEach(function (s, i) { zip.file('xl/worksheets/sheet' + (i + 1) + '.xml', xmlSheet(s.kolom, s.baris)); });
+  return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
+}
+
+document.getElementById('unduh').onclick = async function () {
+  const btn = this;
+  const un = document.getElementById('u').value.trim(), pw = document.getElementById('p').value;
+  if (!un || !pw) { alert('Isi username dan password admin.'); return; }
+  btn.disabled = true;
+  log.textContent = '';
+  try {
+    tulis('Login sebagai ' + un + '…');
+    const lg = await rpc('login', [un, pw]);
+    if (!lg || !lg.ok) throw new Error(lg && lg.pesan || 'Login gagal');
+    const token = lg.data.token;
+    const info = await rpc('cadangan', [token, {}]);
+    const nama = Object.keys(info).sort();
+    const daftar = [];
+    let total = 0;
+    for (const n of nama) {
+      const batas = (n === 'Foto' || n === 'Aset') ? 40 : 2000;
+      const baris = [];
+      for (let mulai = 0; mulai < info[n].jumlah; mulai += batas) {
+        const isi = await rpc('cadangan', [token, { sheet: n, mulai: mulai, batas: batas }]);
+        Array.prototype.push.apply(baris, isi);
+      }
+      daftar.push({ nama: n, kolom: info[n].kolom, baris: baris });
+      total += baris.length;
+      tulis('✓ ' + n + ': ' + baris.length + ' baris', 'ok');
+    }
+    try { await rpc('logout', [token]); } catch (e) { /* abaikan */ }
+    tulis('Menyusun file…');
+    const blob = await buatXlsx(daftar);
+    const t = new Date(), p2 = function (x) { return String(x).padStart(2, '0'); };
+    const file = 'Cadangan E-Rapor ' + t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()) + ' ' + p2(t.getHours()) + p2(t.getMinutes()) + '.xlsx';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = file;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    window.__cadangan = blob;
+    tulis('Selesai: ' + total + ' baris → ' + file + ' (' + Math.round(blob.size / 1024) + ' KB)', 'ok');
+  } catch (e) {
+    tulis('✗ ' + e.message, 'gagal');
+  } finally {
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
