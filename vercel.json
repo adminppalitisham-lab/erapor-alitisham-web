@@ -3,34 +3,16 @@
   "framework": null,
   "outputDirectory": "public",
   "functions": {
-    "api/rpc.js": {
-      "includeFiles": "lib/**",
-      "maxDuration": 30
-    },
-    "api/detak.js": {
-      "includeFiles": "lib/**",
-      "maxDuration": 10
-    }
+    "api/rpc.js": { "includeFiles": "lib/**", "maxDuration": 30 },
+    "api/berkas.js": { "includeFiles": "lib/**", "maxDuration": 30 },
+    "api/detak.js": { "includeFiles": "lib/**", "maxDuration": 30 }
   },
   "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "same-origin"
-        }
-      ]
-    }
+    { "source": "/(.*)", "headers": [
+      { "key": "X-Content-Type-Options", "value": "nosniff" },
+      { "key": "Referrer-Policy", "value": "same-origin" }
+    ] },
+    { "source": "/sw.js", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] }
   ],
-  "crons": [
-    {
-      "path": "/api/detak",
-      "schedule": "0 20 * * *"
-    }
-  ]
+  "crons": [ { "path": "/api/detak", "schedule": "0 20 * * *" } ]
 }

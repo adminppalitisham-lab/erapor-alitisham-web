@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Migrasi Data · E-Rapor Pondok</title>
+<title>Pulihkan Data · PP Al I’tisham</title>
 <link rel="icon" href="data:,">
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #eef2f7; color: #0f172a; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f1f6f2; color: #0f172a; }
   main { max-width: 640px; margin: 40px auto; padding: 0 16px; }
   .kartu { background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 1px 3px rgba(15,23,42,.08); margin-bottom: 16px; }
   h1 { font-size: 22px; margin: 0 0 6px; }
@@ -16,30 +16,30 @@
   label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
   input[type=text], input[type=password] { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; }
   input[type=file] { margin-top: 4px; }
-  button { margin-top: 16px; padding: 11px 18px; border: 0; border-radius: 10px; background: #16a34a; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button { margin-top: 16px; padding: 11px 18px; border: 0; border-radius: 10px; background: #0b6b3a; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
   button:disabled { background: #94a3b8; cursor: default; }
   .peringatan { background: #fff7ed; color: #9a3412; border-radius: 10px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
   #log { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; white-space: pre-wrap; min-height: 60px; max-height: 320px; overflow: auto; }
   .ok { color: #4ade80; } .gagal { color: #f87171; }
-  a { color: #16a34a; }
+  a { color: #0b6b3a; }
 </style>
 </head>
 <body>
 <main>
   <div class="kartu">
-    <h1>Migrasi data dari Google Spreadsheet</h1>
-    <p>Halaman ini memindahkan seluruh isi spreadsheet E-Rapor (file <b>.xlsx</b> hasil <i>File → Download → Microsoft Excel</i>) ke database versi web.</p>
-    <div class="peringatan"><b>Perhatian:</b> setiap sheet di database akan <b>diganti</b> dengan isi sheet yang sama dari file. Setelah selesai, login memakai akun & password dari aplikasi lama. Jalankan lagi kapan saja untuk menyalin data terbaru dari Apps Script.</div>
+    <h1>Pulihkan data dari file cadangan</h1>
+    <p>Halaman ini mengembalikan data dari file cadangan <b>.xlsx</b> yang diunduh lewat halaman <a href="/cadangan.html">Unduh cadangan</a>.</p>
+    <div class="peringatan"><b>Perhatian:</b> setiap tabel di database akan <b>diganti</b> dengan isi sheet yang sama dari file. Setelah selesai, login memakai akun &amp; password yang tercatat di file cadangan.</div>
   </div>
 
   <div class="kartu">
-    <label for="u">Username admin (versi web)</label>
+    <label for="u">Username admin</label>
     <input id="u" type="text" autocomplete="username" value="admin">
     <label for="p">Password</label>
-    <input id="p" type="password" autocomplete="current-password" placeholder="Pertama kali: admin123">
+    <input id="p" type="password" autocomplete="current-password">
     <label for="f">File spreadsheet (.xlsx)</label>
     <input id="f" type="file" accept=".xlsx">
-    <br><button id="mulai">Mulai impor</button>
+    <br><button id="mulai">Mulai pulihkan</button>
   </div>
 
   <div class="kartu">
@@ -133,7 +133,7 @@ document.getElementById('mulai').onclick = async function () {
       total += n;
       tulis('✓ ' + ws.name + ': ' + n + ' baris', 'ok');
     }
-    tulis('Selesai. ' + total + ' baris dipindahkan. Silakan buka aplikasi dan login dengan akun lama.', 'ok');
+    tulis('Selesai. ' + total + ' baris dipulihkan. Silakan buka aplikasi dan login kembali.', 'ok');
   } catch (e) {
     tulis('✗ ' + e.message, 'gagal');
   } finally {
