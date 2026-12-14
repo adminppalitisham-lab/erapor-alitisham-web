@@ -19,7 +19,7 @@
  * ============================================================
  */
 
-const VERSI = 'AI-4.5';
+const VERSI = 'AI-4.6';
 const PERAN = ['Admin', 'Ustadz Mapel', 'Ustadz Tahfidz', 'Wali Kelas'];
 const PASSWORD_AWAL = 'admin123';
 const LAMA_SESI = 21600;   // 6 jam (detik)
@@ -204,6 +204,8 @@ const AKSI = {
   simpanConfig:  { admin: true, tulis: true, f: simpanConfig_ },
   simpanLogo:    { admin: true, tulis: true, f: function (d, u) { simpanAset_('logo', d.data); return state_(u); } },
   hapusLogo:     { admin: true, tulis: true, f: function (d, u) { simpanAset_('logo', ''); return state_(u); } },
+  simpanTtd:     { admin: true, tulis: true, f: function (d, u) { simpanAset_('ttdMudir', d.data); return state_(u); } },
+  hapusTtd:      { admin: true, tulis: true, f: function (d, u) { simpanAset_('ttdMudir', ''); return state_(u); } },
 
   simpanTA:      { admin: true, tulis: true, f: simpanTA_ },
   aktifkanTA:    { admin: true, tulis: true, f: aktifkanTA_ },
@@ -368,7 +370,7 @@ function state_(u) {
   return bersih_({
     versi: VERSI,
     user: { ID: u.ID, Nama: u.Nama, Username: u.Username, Peran: daftarPeran_(u.Peran) },
-    config: Object.assign(configObj_(), { logo: ambilAset_('logo') }),
+    config: Object.assign(configObj_(), { logo: ambilAset_('logo'), ttdMudir: ambilAset_('ttdMudir') }),
     ta: ta,
     taAktif: ta.filter(function (x) { return x.Aktif === 'Ya'; })[0] || null,
     tingkat: tingkat,

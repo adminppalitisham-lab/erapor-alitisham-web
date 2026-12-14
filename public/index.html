@@ -118,7 +118,7 @@ const S = {
 };
 const PERAN = ['Admin', 'Ustadz Mapel', 'Ustadz Tahfidz', 'Wali Kelas'];
 /* Harus sama dengan VERSI di Code.gs. Data di perangkat dari versi lain diabaikan. */
-const VERSI_APP = 'AI-4.5';
+const VERSI_APP = 'AI-4.6';
 const WARNA_PERAN = { 'Admin': 'bg-blue-100 text-blue-800', 'Ustadz Mapel': 'bg-green-100 text-green-800', 'Ustadz Tahfidz': 'bg-orange-100 text-orange-800', 'Wali Kelas': 'bg-indigo-100 text-indigo-800' };
 
 /* ============================================================
@@ -1177,6 +1177,14 @@ HALAMAN.pengaturan = function () {
       field('Motto', inp('motto', c.motto, 'placeholder="Bermartabat dan Bermanfaat"')) +
       '<div class="grid grid-cols-2 gap-4">' + field('Kota (tempat ttd)', inp('kota', c.kota)) + field('Sebutan jabatan', inp('jabatanMudir', c.jabatanMudir, 'placeholder="Pimpinan Pesantren"')) + '</div>' +
       field('Nama ' + (c.jabatanMudir || 'Pimpinan Pesantren'), inp('mudir', c.mudir, 'placeholder="Lengkap dengan gelar"')) +
+      field('Tanda tangan scan ' + (c.jabatanMudir || 'Pimpinan Pesantren'), '<div class="flex items-center gap-4">' +
+        '<div class="w-40 h-24 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">' +
+          (c.ttdMudir ? '<img src="' + esc(c.ttdMudir) + '" alt="Tanda tangan" class="max-w-full max-h-full object-contain">' : '<i class="fa-solid fa-signature text-3xl text-slate-300"></i>') + '</div>' +
+        '<div class="flex flex-col items-start gap-2">' +
+          '<label class="btn btn-abu cursor-pointer"><i class="fa-solid fa-upload"></i>' + (c.ttdMudir ? 'Ganti tanda tangan' : 'Unggah tanda tangan') +
+            '<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="unggahTtd(this)"></label>' +
+          (c.ttdMudir ? '<button type="button" class="text-sm text-red-600 hover:underline" onclick="hapusTtd()"><i class="fa-solid fa-trash mr-1"></i>Hapus tanda tangan</button>' : '') +
+        '</div></div>', 'PNG/JPG tinta hitam di kertas putih. Latar putih otomatis dibuat transparan. Saat mencetak rapor bisa dipilih: pakai tanda tangan scan atau dikosongkan untuk tanda tangan basah.') +
       field('Nama Ketua Lajnah / Tahfidz', inp('ketuaLajnah', c.ketuaLajnah, 'placeholder="Opsional"'), 'Dipakai bila nanti diperlukan di lembar tahfidz.') +
       field('Logo pesantren', '<div class="flex items-center gap-4">' +
         '<div class="w-24 h-24 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' +
@@ -2593,10 +2601,16 @@ function halBiodata(R) {
         (foto ? '<img src="' + esc(foto) + '" alt="" style="display:block;margin:0 auto;width:30mm;height:40mm;object-fit:cover;border:1px solid #000">' :
           '<table class="polos" style="margin:0 auto"><tr><td style="width:30mm;height:40mm;border:1px solid #000;text-align:center;vertical-align:middle;color:#555;font-size:.85em">Pas foto<br>3 × 4</td></tr></table>') +
       '</td>' +
-      '<td style="vertical-align:top;text-align:center">' + tglTtd(t) + '<div>' + esc(c.jabatanMudir || 'Pimpinan Pesantren') + ',</div><div style="height:20mm"></div>' + namaTtd(c.mudir) + '</td>' +
+      '<td style="vertical-align:top;text-align:center">' + tglTtd(t) + '<div>' + esc(c.jabatanMudir || 'Pimpinan Pesantren') + ',</div>' + ruangTtdMudir(20, R.opsi.ttdScan) + namaTtd(c.mudir) + '</td>' +
     '</tr></table>';
 }
 
+/** Ruang tanda tangan Pimpinan: gambar scan (bila dipilih & tersedia) atau ruang kosong untuk tanda tangan basah. */
+function ruangTtdMudir(tinggi, pakai) {
+  const ttd = cfg('ttdMudir');
+  if (!pakai || !ttd) return '<div style="height:' + tinggi + 'mm"></div>';
+  return '<div style="height:' + tinggi + 'mm;position:relative"><img src="' + esc(ttd) + '" alt="" style="position:absolute;left:50%;bottom:-4mm;transform:translateX(-50%);height:' + (tinggi + 4) + 'mm;max-width:62mm;object-fit:contain;z-index:1"></div>';
+}
 function namaTtd(n) { return '<div style="font-weight:bold;text-decoration:underline">' + (n ? esc(n) : '(' + '.'.repeat(34) + ')') + '</div>'; }
 /** Baris "Kota, tgl Hijriah" lalu tanggal Masehi rata di bawahnya. */
 function tglTtd(t) {
@@ -2613,7 +2627,7 @@ function blokTtdRapor(R) {
       '<td style="width:50%;text-align:center;vertical-align:bottom">' + tglTtd(t) + '<div>Wali ' + esc(istK()) + ',</div></td></tr>' +
     '<tr><td colspan="2" style="height:13mm"></td></tr>' +
     '<tr><td style="text-align:center">' + namaTtd('') + '</td><td style="text-align:center">' + namaTtd(R.data.wali) + '</td></tr>' +
-    '<tr><td colspan="2" style="text-align:center;padding-top:1mm">Mengetahui,<br>' + esc(c.jabatanMudir || 'Pimpinan Pesantren') + ',<div style="height:13mm"></div>' + namaTtd(c.mudir) + '</td></tr>' +
+    '<tr><td colspan="2" style="text-align:center;padding-top:1mm">Mengetahui,<br>' + esc(c.jabatanMudir || 'Pimpinan Pesantren') + ',' + ruangTtdMudir(13, R.opsi.ttdScan) + namaTtd(c.mudir) + '</td></tr>' +
   '</table>';
 }
 
@@ -2836,7 +2850,7 @@ function opsiCetakAwal() {
   const c = S.d.config;
   return {
     font: c.fontLatin || 'Times New Roman', ukuran: 10,
-    kertas: c.ukuranKertas || 'F4', margin: Math.min(Number(c.margin) || 1.5, 1.5), tanggal: hariIni(), koreksiHijri: 0,
+    kertas: c.ukuranKertas || 'F4', margin: Math.min(Number(c.margin) || 1.5, 1.5), tanggal: hariIni(), koreksiHijri: 0, ttdScan: !!c.ttdMudir,
     bagian: { cover: true, biodata: true, rapor: true, grafik: true }, zoom: 0.75, idx: 0
   };
 }
@@ -2895,6 +2909,7 @@ HALAMAN.cetak = function () {
         field('Koreksi Hijriah', sel('f-h', [[-1, '−1 hari'], [0, 'Tidak'], [1, '+1 hari']], o.koreksiHijri, ubah('koreksiHijri', true))) +
       '</div>' +
       '<p class="text-xs text-slate-500 -mt-2">Tertulis: <b>' + esc((cfg('kota') || '') + ', ' + tg.hijri) + '</b> / <b>' + esc(tg.masehi) + '</b></p>' +
+      '<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="mt-0.5" ' + (o.ttdScan && cfg('ttdMudir') ? 'checked' : '') + (cfg('ttdMudir') ? '' : ' disabled') + ' onchange="S.cetak.opsi.ttdScan=this.checked;render()"><span>Pakai tanda tangan scan ' + esc(cfg('jabatanMudir') || 'Pimpinan Pesantren') + '<span class="block text-xs text-slate-500">' + (cfg('ttdMudir') ? 'Kosongkan centang untuk tanda tangan basah.' : 'Belum ada tanda tangan scan; unggah di Pengaturan → Identitas.') + '</span></span></label>' +
       '<div class="space-y-2 pt-2 border-t border-slate-200">' +
         '<button class="btn btn-hijau w-full justify-center" onclick="cetakRapor(false)"' + (dipilih.length ? '' : ' disabled') + '><i class="fa-solid fa-print"></i>Cetak / Simpan PDF</button>' +
         '<button class="btn btn-biru w-full justify-center" onclick="unduhWordRapor()"' + (dipilih.length ? '' : ' disabled') + '><i class="fa-solid fa-file-word"></i>Unduh Word</button>' +
@@ -3068,7 +3083,7 @@ function unduhWordRapor() {
   const o = S.cetak.opsi, d = S.cetak.data, uk = KERTAS[o.kertas] || KERTAS.A4;
   const daftar = santriTerpilih();
   const isi = daftar.map(function (s) {
-    const R = { s: s, data: d, opsi: o };
+    const R = { s: s, data: d, opsi: Object.assign({}, o, { ttdScan: false }) }; // Word tidak menampilkan gambar data URL: ruang untuk tanda tangan basah
     return halamanSantri(R).filter(function (h) { return true; }).map(function (h) { return '<div class="hal">' + h.isi + '</div>'; })
       .join('<br clear="all" style="page-break-before:always">');
   }).join('<br clear="all" style="page-break-before:always">');
@@ -3099,7 +3114,7 @@ async function bukaLaporan(jenis, KelasID, TAID) {
   try {
     const data = await api('dataRapor', { KelasID: KelasID, TAID: TAID || '', foto: false });
     const lama = S.lap && S.lap.opsi;
-    S.lap = { jenis: jenis, data: data, opsi: lama || { kertas: cfg('ukuranKertas') || 'F4', ukuran: 9, tanggal: hariIni(), koreksiHijri: 0, zoom: 0.75,
+    S.lap = { jenis: jenis, data: data, opsi: lama || { kertas: cfg('ukuranKertas') || 'F4', ukuran: 9, tanggal: hariIni(), koreksiHijri: 0, zoom: 0.75, ttdScan: !!cfg('ttdMudir'),
       kolom: { jumlah: true, rata: true, peringkat: true, tahfidz: true, ujian: true, hadir: true } } };
     render();
   } catch (e) { toast(e.message, 'error'); }
@@ -3128,6 +3143,7 @@ function halamanLaporan(jenis) {
         field('Tanggal', '<input type="date" class="inp" value="' + esc(o.tanggal) + '" ' + ubah('tanggal') + '>') +
         field('Koreksi Hijriah', sel('l-h', [[-1, '−1 hari'], [0, 'Tidak'], [1, '+1 hari']], o.koreksiHijri, ubah('koreksiHijri', true))) +
       '</div>' +
+      '<label class="flex items-start gap-2 text-sm"><input type="checkbox" class="mt-0.5" ' + (o.ttdScan && cfg('ttdMudir') ? 'checked' : '') + (cfg('ttdMudir') ? '' : ' disabled') + ' onchange="S.lap.opsi.ttdScan=this.checked;render()"><span>Pakai tanda tangan scan ' + esc(cfg('jabatanMudir') || 'Pimpinan Pesantren') + '<span class="block text-xs text-slate-500">' + (cfg('ttdMudir') ? 'Kosongkan centang untuk tanda tangan basah.' : 'Belum ada tanda tangan scan; unggah di Pengaturan → Identitas.') + '</span></span></label>' +
       '<div class="space-y-2 pt-2 border-t border-slate-200">' +
         '<button class="btn btn-hijau w-full justify-center" onclick="cetakLaporan()"' + (d.santri.length ? '' : ' disabled') + '><i class="fa-solid fa-print"></i>Cetak / Simpan PDF</button>' +
         '<p class="text-xs text-slate-500">Kertas ' + (J.landscape ? 'mendatar (landscape)' : 'tegak') + '. Pada jendela cetak pilih <b>Simpan sebagai PDF</b> dan matikan "Header dan footer".</p>' +
@@ -3171,7 +3187,7 @@ function ttdLaporan() {
   return '<table class="polos" style="width:100%;margin-top:6mm;table-layout:fixed;break-inside:avoid;page-break-inside:avoid"><tr>' +
     '<td style="text-align:center;vertical-align:bottom">Mengetahui,<br>' + esc(c.jabatanMudir || 'Pimpinan Pesantren') + ',</td>' +
     '<td style="text-align:center;vertical-align:bottom">' + tglTtd(t) + '<div>Wali ' + esc(istK()) + ',</div></td></tr>' +
-    '<tr><td colspan="2" style="height:16mm"></td></tr>' +
+    '<tr><td style="padding:0">' + ruangTtdMudir(16, S.lap.opsi.ttdScan) + '</td><td style="height:16mm"></td></tr>' +
     '<tr><td style="text-align:center">' + namaTtd(c.mudir) + '</td><td style="text-align:center">' + namaTtd(d.wali) + '</td></tr></table>';
 }
 
@@ -3312,6 +3328,39 @@ async function unggahLogo(input) {
   } catch (e) { toast(e.message, 'error'); }
 }
 
+/** Tanda tangan: diperkecil (lebar maks 700 px) dan latar putih dibuat transparan agar bisa menimpa nama. */
+async function siapkanTtd(file) {
+  if (!/^image\//.test(file.type)) throw new Error('Pilih berkas gambar (PNG atau JPG).');
+  if (file.size > 8 * 1024 * 1024) throw new Error('Berkas terlalu besar (maksimal 8 MB).');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise(function (res, rej) { const i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error('Gambar tidak dapat dibaca.')); }; i.src = url; });
+    for (let lebar = 700; lebar >= 250; lebar = Math.round(lebar * 0.8)) {
+      const sk = Math.min(1, lebar / img.naturalWidth);
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.naturalWidth * sk)); cv.height = Math.max(1, Math.round(img.naturalHeight * sk));
+      const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      const px = ctx.getImageData(0, 0, cv.width, cv.height), d = px.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const terang = (d[i] + d[i + 1] + d[i + 2]) / 3;
+        if (terang > 225) d[i + 3] = 0; else if (terang > 150) d[i + 3] = Math.round(d[i + 3] * (225 - terang) / 75);
+      }
+      ctx.putImageData(px, 0, 0);
+      const data = cv.toDataURL('image/png');
+      if (data.length <= 300000) return data;
+    }
+    throw new Error('Gambar tanda tangan terlalu besar. Potong bagian kosongnya lalu coba lagi.');
+  } finally { URL.revokeObjectURL(url); }
+}
+async function unggahTtd(input) {
+  const file = input.files[0]; input.value = '';
+  if (!file) return;
+  try { const data = await siapkanTtd(file); await kirim('simpanTtd', { data: data }, 'Tanda tangan disimpan.'); } catch (e) { toast(e.message, 'error'); }
+}
+async function hapusTtd() {
+  if (!(await konfirmasi('Hapus tanda tangan scan? Rapor akan dicetak dengan ruang kosong untuk tanda tangan basah.'))) return;
+  await kirim('hapusTtd', {}, 'Tanda tangan dihapus.');
+}
 async function hapusLogo() {
   if (!(await konfirmasi('Hapus logo pondok?'))) return;
   if (await kirim('hapusLogo', {}, 'Logo dihapus.')) perbaruiInfoLogo();
