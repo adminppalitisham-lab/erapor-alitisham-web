@@ -1,23 +1,34 @@
 /**
  * Satu pintu API: menggantikan google.script.run.
- * POST /api/rpc  { fn, args }  →  { ok: true, hasil } atau { ok: false, pesan }
+ * Permintaan: POST /api/rpc  { fn: "api" | "login" | "infoAwal" | "logout" | "migrasi", args: [...] }
+ * Jawaban   : { ok: true, hasil } atau { ok: false, pesan }
  */
 'use strict';
 const gas = require('../lib/gas');
 const db = require('../lib/db');
-const { jalankan } = require('../lib/jalan');
 
-const BOLEH = ['api', 'login', 'infoAwal', 'logout', 'daftarWali', 'verifikasiSK'];
+const BOLEH = ['api', 'login', 'infoAwal', 'logout'];
+// Aksi yang pasti membaca foto santri: Foto langsung dimuat agar tidak perlu ulang
+const AKSI_FOTO = ['ambilFoto', 'simpanFoto', 'dataRapor', 'hapusSantri'];
 
-async function cekAdmin(token) {
-  const snap = await db.muat({});
-  const cek = gas.jalankan(snap, 'cekAdminMigrasi_', [token]);
-  if (cek.galat !== undefined) throw new Error(cek.galat);
+async function jalankanFungsi(fn, args) {
+  let foto = fn === 'api' && AKSI_FOTO.indexOf(args[1]) >= 0;
+  let snap = await db.muat(foto);
+  let h = gas.jalankan(snap, fn, args);
+  if (h.perluFoto && !foto) {
+    snap = await db.muat(true);
+    h = gas.jalankan(snap, fn, args);
+  }
+  if (h.perubahan && h.perubahan.ada) await db.simpan(h.perubahan);
+  if (h.galat !== undefined) throw new Error(h.galat);
+  return h.nilai;
 }
 
-/** Pulihkan satu potongan sheet dari file cadangan (khusus Admin). */
+/** Impor satu potongan sheet dari halaman migrasi (khusus Admin). */
 async function migrasi(token, p) {
-  await cekAdmin(token);
+  const snap = await db.muat(false);
+  const cek = gas.jalankan(snap, 'cekAdminMigrasi_', [token]);
+  if (cek.galat !== undefined) throw new Error(cek.galat);
   if (!p || typeof p.sheet !== 'string' || !/^[A-Za-z0-9_ ]{1,60}$/.test(p.sheet)) throw new Error('Nama sheet tidak valid.');
   if (!Array.isArray(p.kolom) || !Array.isArray(p.baris)) throw new Error('Data sheet tidak valid.');
   const n = await db.impor({ sheet: p.sheet, kolom: p.kolom.map(String), baris: p.baris, mulai: !!p.mulai });
@@ -26,7 +37,9 @@ async function migrasi(token, p) {
 
 /** Cadangan: tanpa sheet = daftar sheet & jumlah baris; dengan sheet = isi per halaman (khusus Admin). */
 async function cadangan(token, p) {
-  await cekAdmin(token);
+  const snap = await db.muat(false);
+  const cek = gas.jalankan(snap, 'cekAdminMigrasi_', [token]);
+  if (cek.galat !== undefined) throw new Error(cek.galat);
   p = p || {};
   if (!p.sheet) return await db.cadanganInfo();
   return await db.cadangan(String(p.sheet), Number(p.mulai) || 0, Math.min(Number(p.batas) || 1000, 5000));
@@ -44,7 +57,7 @@ module.exports = async function handler(req, res) {
     let hasil;
     if (fn === 'migrasi') hasil = await migrasi(args[0], args[1]);
     else if (fn === 'cadangan') hasil = await cadangan(args[0], args[1]);
-    else if (BOLEH.indexOf(fn) >= 0) hasil = await jalankan(fn, args);
+    else if (BOLEH.indexOf(fn) >= 0) hasil = await jalankanFungsi(fn, args);
     else { res.status(400).json({ ok: false, pesan: 'Fungsi tidak dikenal.' }); return; }
     res.status(200).json({ ok: true, hasil: hasil });
   } catch (e) {
@@ -52,3 +65,4 @@ module.exports = async function handler(req, res) {
     res.status(200).json({ ok: false, pesan: (e && e.message) || 'Terjadi kesalahan server.' });
   }
 };
+

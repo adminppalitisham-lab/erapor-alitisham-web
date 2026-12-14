@@ -1,8 +1,10 @@
 {
-  "name": "app-pp-alitisham",
-  "version": "1.0.0",
+  "name": "erapor-alitisham-web",
+  "version": "4.4.0",
   "private": true,
-  "description": "Aplikasi Pondok Pesantren Al I'tisham — persuratan, subsidi & beasiswa, program kerja (Vercel + Supabase)",
-  "engines": { "node": "22.x" },
+  "description": "E-Rapor Pondok Pesantren Al I'tisham \u2014 versi web (Vercel + Supabase)",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {}
 }
