@@ -1174,9 +1174,6 @@ HALAMAN.pengaturan = function () {
       field('Nama pesantren', inp('namaPondok', c.namaPondok, 'required')) +
       field('Yayasan', inp('yayasan', c.yayasan)) +
       field('Alamat', '<textarea class="inp" name="alamat" rows="2">' + esc(c.alamat) + '</textarea>', 'Alamat utama. Dipakai rapor ' + istK().toLowerCase() + ' yang belum ditetapkan kampusnya.') +
-      field('Kampus', '<div id="wadahKampus" class="space-y-2">' + (c.kampus || []).map(barisKampus).join('') + '</div>' +
-        '<button type="button" class="text-sm text-green-600 hover:underline mt-2" onclick="tambahBarisKampus()"><i class="fa-solid fa-plus mr-1"></i>Tambah kampus</button>',
-        'Isi bila pesantren punya beberapa lokasi. Kampus dipilih di tiap ' + istK().toLowerCase() + ' (menu ' + istK() + '); alamat di cover & identitas rapor mengikuti kampus ' + istK().toLowerCase() + ' itu.') +
       '<div class="grid grid-cols-2 gap-4">' + field('Telepon', inp('telepon', c.telepon)) + field('Website', inp('website', c.website)) + '</div>' +
       field('Motto', inp('motto', c.motto, 'placeholder="Bermartabat dan Bermanfaat"')) +
       '<div class="grid grid-cols-2 gap-4">' + field('Kota (tempat ttd)', inp('kota', c.kota)) + field('Sebutan jabatan', inp('jabatanMudir', c.jabatanMudir, 'placeholder="Pimpinan Pesantren"')) + '</div>' +
@@ -1198,6 +1195,10 @@ HALAMAN.pengaturan = function () {
             '<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" onchange="unggahLogo(this)"></label>' +
           (c.logo ? '<button type="button" class="text-sm text-red-600 hover:underline" onclick="hapusLogo()"><i class="fa-solid fa-trash mr-1"></i>Hapus logo</button>' : '') +
         '</div></div>', 'PNG atau JPG, sebaiknya berlatar transparan. Otomatis diperkecil. Tampil di halaman login, menu, dan cover rapor.'), 'identitas') +
+    kartu('Kampus / lokasi', 'fa-location-dot', '#DC2626',
+      '<div id="wadahKampus" class="space-y-3">' + ((c.kampus || []).length ? (c.kampus || []).map(barisKampus).join('') : barisKampus({})) + '</div>' +
+      '<button type="button" class="btn btn-abu self-start" onclick="tambahBarisKampus()"><i class="fa-solid fa-plus"></i>Tambah kampus</button>' +
+      '<p class="text-xs text-slate-500">Isi bila pesantren punya beberapa lokasi, lalu klik <b>Simpan</b> di kartu ini. Kampus dipilih di tiap ' + esc(istK().toLowerCase()) + ' (menu ' + esc(istT()) + ' &amp; ' + esc(istK()) + '); alamat di cover &amp; identitas rapor mengikuti kampus ' + esc(istK().toLowerCase()) + ' itu. ' + esc(istK()) + ' tanpa kampus memakai alamat utama.</p>', 'kampus') +
     kartu('Istilah jenjang & kelas', 'fa-language', '#0284C7',
       '<div class="grid grid-cols-2 gap-4">' + field('Sebutan jenjang', inp('istilahTingkat', c.istilahTingkat, 'required placeholder="Marhalah"')) +
         field('Sebutan kelas', inp('istilahKelas', c.istilahKelas, 'required placeholder="Kelas"')) + '</div>' +
@@ -1279,10 +1280,19 @@ function simpanPengaturan(f) {
       return o;
     });
   }
-  if (f.querySelector('#wadahKampus')) {
-    data.kampus = Array.prototype.map.call(f.querySelectorAll('.baris-kampus'), function (b) {
-      const o = {}; b.querySelectorAll('[data-p]').forEach(function (x) { o[x.dataset.p] = x.value; }); return o;
+  if (f.dataset.cfg === 'kampus') {
+    const kampus = Array.prototype.map.call(f.querySelectorAll('.baris-kampus'), function (b) {
+      const o = {}; b.querySelectorAll('[data-p]').forEach(function (x) { o[x.dataset.p] = x.value.trim(); }); return o;
+    }).filter(function (k) { return k.nama || k.alamat; });
+    const kosong = kampus.filter(function (k) { return !k.nama; }).length;
+    if (kosong) return toast('Nama kampus wajib diisi (' + kosong + ' baris belum bernama).', 'error');
+    kirim('simpanConfig', { kampus: kampus }).then(function (ok) {
+      if (!ok) return;
+      const tersimpan = (cfg('kampus') || []).length;
+      if (tersimpan !== kampus.length) toast('Kampus TIDAK tersimpan di server. Pastikan lib/Code.gs di GitHub sudah versi AI-4.7, lalu tunggu deploy Vercel selesai.', 'error');
+      else toast(tersimpan + ' kampus disimpan.');
     });
+    return;
   }
   if (f.dataset.cfg === 'akhlak') {
     data.predikatAkhlak = Array.prototype.map.call(f.querySelectorAll('.baris-akh'), function (tr) {
