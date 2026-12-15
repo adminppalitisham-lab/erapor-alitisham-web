@@ -19,7 +19,7 @@
  * ============================================================
  */
 
-const VERSI = 'AI-4.7';
+const VERSI = 'AI-4.8';
 const PERAN = ['Admin', 'Ustadz Mapel', 'Ustadz Tahfidz', 'Wali Kelas'];
 const PASSWORD_AWAL = 'admin123';
 const LAMA_SESI = 21600;   // 6 jam (detik)
@@ -435,14 +435,16 @@ function simpanConfig_(d, u) {
     if (k in d && ['keduanya', 'lisan', 'tulis', 'tidak'].indexOf(d[k]) < 0) throw galat_('Pilihan ujian tahfidz tidak dikenal.');
   });
 
-  const rows = baca_('Config');
+  const rows = baca_('Config'), kembar = [];
   Object.keys(d).forEach(function (k) {
     if (KUNCI_CONFIG.indexOf(k) < 0) return;
     const val = String(d[k] == null ? '' : d[k]).trim();
-    const r = rows.filter(function (x) { return x.Kunci === k; })[0];
-    if (r) { r.Nilai = val; ubah_('Config', r); }
+    // Baris Config bisa kembar bila aplikasi dibuka bersamaan saat pembaruan versi; yang pertama dipakai, kembarannya dihapus
+    const sama = rows.filter(function (x) { return x.Kunci === k; });
+    if (sama.length) { sama[0].Nilai = val; ubah_('Config', sama[0]); Array.prototype.push.apply(kembar, sama.slice(1)); }
     else tambah_('Config', { Kunci: k, Nilai: val, Keterangan: '' });
   });
+  if (kembar.length) hapusBanyak_('Config', kembar);
   return state_(u);
 }
 
