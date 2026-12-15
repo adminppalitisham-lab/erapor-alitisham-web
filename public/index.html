@@ -118,7 +118,7 @@ const S = {
 };
 const PERAN = ['Admin', 'Ustadz Mapel', 'Ustadz Tahfidz', 'Wali Kelas'];
 /* Harus sama dengan VERSI di Code.gs. Data di perangkat dari versi lain diabaikan. */
-const VERSI_APP = 'AI-4.6';
+const VERSI_APP = 'AI-4.7';
 const WARNA_PERAN = { 'Admin': 'bg-blue-100 text-blue-800', 'Ustadz Mapel': 'bg-green-100 text-green-800', 'Ustadz Tahfidz': 'bg-orange-100 text-orange-800', 'Wali Kelas': 'bg-indigo-100 text-indigo-800' };
 
 /* ============================================================
@@ -857,7 +857,7 @@ HALAMAN.kelas = function () {
         (ks.length ? '<div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Urutan</th><th>' + esc(istK()) + '</th><th>Untuk</th><th>Wali ' + esc(istK()) + '</th><th class="text-center">Santri</th><th class="text-right">Aksi</th></tr></thead><tbody>' +
           ks.map(function (k, ki) {
             const n = aktif.filter(function (s) { return s.KelasID === k.ID; }).length;
-            return '<tr><td class="whitespace-nowrap">' + tombolUrut('geserKelas', k.ID, ki, ks.length) + '</td><td class="font-medium">' + esc(k.Nama) + '</td>' +
+            return '<tr><td class="whitespace-nowrap">' + tombolUrut('geserKelas', k.ID, ki, ks.length) + '</td><td class="font-medium">' + esc(k.Nama) + (k.Kampus ? '<div class="text-xs text-slate-500 font-normal"><i class="fa-solid fa-location-dot mr-1"></i>' + esc(k.Kampus) + '</div>' : '') + '</td>' +
               '<td>' + (lencanaGender(k.Gender) || '<span class="text-xs text-slate-400">Campur</span>') + '</td>' +
               '<td>' + (k.WaliKelasID ? esc(namaUser(k.WaliKelasID)) : '<span class="text-orange-600">Belum ada</span>') + '</td>' +
               '<td class="text-center">' + n + '</td>' +
@@ -906,6 +906,7 @@ function formKelas(id, tingkatID) {
       field(istT(), sel('TingkatID', S.d.tingkat.map(function (t) { return [t.ID, t.Nama]; }), k.TingkatID)) +
       field('Nama ' + istK().toLowerCase(), inp('Nama', k.Nama, 'required placeholder="Contoh: X - A" oninput="saranGender(this)"'), 'Akhiran A/B untuk putra, C/D untuk putri. Nama ini yang tampil di rapor.') +
       field('Khusus untuk', sel('Gender', [['L', 'Putra'], ['P', 'Putri'], ['', 'Campur (putra & putri)']], id ? (k.Gender || '') : 'L'), 'Santri yang jenis kelaminnya berbeda tidak bisa dimasukkan ke ' + istK().toLowerCase() + ' ini.') +
+      ((cfg('kampus') || []).length || k.Kampus ? field('Kampus', sel('Kampus', [['', '— Alamat utama —']].concat((cfg('kampus') || []).map(function (x) { return [x.nama, x.nama]; })), k.Kampus || ''), 'Alamat kampus ini yang tercetak di rapor santri ' + istK().toLowerCase() + ' ini.') : '') +
       field('Wali ' + istK().toLowerCase(), sel('WaliKelasID', [['', '— Belum ditetapkan —']].concat(wali.map(function (u) { return [u.ID, u.Nama]; })), k.WaliKelasID),
         wali.length ? '' : 'Belum ada pengguna berperan Wali Kelas. Tambahkan di menu Pengguna.'),
     simpan: function (data) { return kirim('simpanKelas', data, istK() + ' disimpan.'); }
@@ -1172,7 +1173,10 @@ HALAMAN.pengaturan = function () {
     kartu('Identitas pesantren', 'fa-mosque', '#16A34A',
       field('Nama pesantren', inp('namaPondok', c.namaPondok, 'required')) +
       field('Yayasan', inp('yayasan', c.yayasan)) +
-      field('Alamat', '<textarea class="inp" name="alamat" rows="2">' + esc(c.alamat) + '</textarea>') +
+      field('Alamat', '<textarea class="inp" name="alamat" rows="2">' + esc(c.alamat) + '</textarea>', 'Alamat utama. Dipakai rapor ' + istK().toLowerCase() + ' yang belum ditetapkan kampusnya.') +
+      field('Kampus', '<div id="wadahKampus" class="space-y-2">' + (c.kampus || []).map(barisKampus).join('') + '</div>' +
+        '<button type="button" class="text-sm text-green-600 hover:underline mt-2" onclick="tambahBarisKampus()"><i class="fa-solid fa-plus mr-1"></i>Tambah kampus</button>',
+        'Isi bila pesantren punya beberapa lokasi. Kampus dipilih di tiap ' + istK().toLowerCase() + ' (menu ' + istK() + '); alamat di cover & identitas rapor mengikuti kampus ' + istK().toLowerCase() + ' itu.') +
       '<div class="grid grid-cols-2 gap-4">' + field('Telepon', inp('telepon', c.telepon)) + field('Website', inp('website', c.website)) + '</div>' +
       field('Motto', inp('motto', c.motto, 'placeholder="Bermartabat dan Bermanfaat"')) +
       '<div class="grid grid-cols-2 gap-4">' + field('Kota (tempat ttd)', inp('kota', c.kota)) + field('Sebutan jabatan', inp('jabatanMudir', c.jabatanMudir, 'placeholder="Pimpinan Pesantren"')) + '</div>' +
@@ -1249,6 +1253,19 @@ function barisJenjang(j) {
     '<td class="pr-2"><select class="inp !px-2" data-p="lanjut"><option value="Ya"' + (j.lanjut ? ' selected' : '') + '>Ya</option><option value="Tidak"' + (j.lanjut ? '' : ' selected') + '>Tidak</option></select></td>' +
     '<td><button type="button" class="ikon merah" title="Hapus baris" onclick="this.closest(\'tr\').remove()"><i class="fa-solid fa-xmark"></i></button></td></tr>';
 }
+function barisKampus(k) {
+  k = k || {};
+  return '<div class="baris-kampus flex gap-2 items-start">' +
+    '<div class="flex-1 space-y-1"><input class="inp" data-p="nama" value="' + esc(k.nama || '') + '" placeholder="Nama kampus, contoh: Kampus II Playen">' +
+    '<textarea class="inp" data-p="alamat" rows="2" placeholder="Alamat lengkap kampus">' + esc(k.alamat || '') + '</textarea></div>' +
+    '<button type="button" class="ikon merah" title="Hapus kampus" onclick="this.closest(\'.baris-kampus\').remove()"><i class="fa-solid fa-xmark"></i></button></div>';
+}
+function tambahBarisKampus() { el('wadahKampus').insertAdjacentHTML('beforeend', barisKampus({})); }
+/** Alamat pesantren untuk rapor: alamat kampus kelas (bila ada), selain itu alamat utama. */
+function alamatKelas(kelas) {
+  const k = (cfg('kampus') || []).filter(function (x) { return kelas && x.nama === kelas.Kampus; })[0];
+  return (k && k.alamat) || cfg('alamat') || '';
+}
 function tambahBarisJenjang() { el('tb-jenjang').insertAdjacentHTML('beforeend', barisJenjang({ lanjut: false })); }
 function tambahBarisPredikat() { el('tb-predikat').insertAdjacentHTML('beforeend', barisPredikat({})); }
 
@@ -1260,6 +1277,11 @@ function simpanPengaturan(f) {
       tr.querySelectorAll('[data-p]').forEach(function (x) { o[x.dataset.p] = x.value; });
       o.huruf = o.ket; // di Al-I'tisham keterangan berupa kata, tanpa huruf
       return o;
+    });
+  }
+  if (f.querySelector('#wadahKampus')) {
+    data.kampus = Array.prototype.map.call(f.querySelectorAll('.baris-kampus'), function (b) {
+      const o = {}; b.querySelectorAll('[data-p]').forEach(function (x) { o[x.dataset.p] = x.value; }); return o;
     });
   }
   if (f.dataset.cfg === 'akhlak') {
@@ -2533,7 +2555,7 @@ function kelasLengkap(data) { return (data.tingkat.Nama ? data.tingkat.Nama + ' 
 /* ---------- Bagian-bagian rapor ---------- */
 function halCover(R) {
   const c = S.d.config, logo = logoSrc(), d = R.data;
-  const baris = [['NAMA YAYASAN', c.yayasan, true], ['NAMA PONDOK PESANTREN', c.namaPondok, true], ['ALAMAT', c.alamat], ['TELP./HP', c.telepon], ['WEBSITE', c.website]]
+  const baris = [['NAMA YAYASAN', c.yayasan, true], ['NAMA PONDOK PESANTREN', c.namaPondok, true], ['ALAMAT', alamatKelas(d.kelas)], ['TELP./HP', c.telepon], ['WEBSITE', c.website]]
     .filter(function (x) { return x[1]; });
   return '<div style="text-align:center;padding-top:8mm">' +
       (logo ? '<img src="' + esc(logo) + '" alt="" style="display:block;margin:0 auto;height:42mm;max-width:80mm;object-fit:contain">' : '<div style="height:20mm"></div>') +
@@ -2634,7 +2656,7 @@ function blokTtdRapor(R) {
 function identitasRapor(R) {
   const s = R.s, d = R.data, c = S.d.config;
   const kiri = [['Nama Santri', '<b>' + esc(s.Nama) + '</b>'], ['Tempat/Tgl Lahir', esc([s.TempatLahir, tanggalIndo(s.TanggalLahir)].filter(Boolean).join(', ') || '-')],
-    ['Nomor Induk', esc(s.NIS || '-')], ['Nama Pesantren', esc(c.namaPondok)], ['Alamat', esc(c.alamat || '-')]];
+    ['Nomor Induk', esc(s.NIS || '-')], ['Nama Pesantren', esc(c.namaPondok)], ['Alamat', esc(alamatKelas(R.data.kelas) || '-')]];
   const kanan = [[istK(), '<b>' + esc(d.kelas.Nama) + '</b>'], [istT(), esc(d.tingkat.Nama)], ['Semester', esc((ROMAWI_SEM[d.ta.Semester] || '') + ' (' + d.ta.Semester + ')')],
     ['Tahun Pelajaran', esc(d.ta.TahunAjaran)], ['Nomor Absensi', String(s.absen)]];
   return '<table class="t ident" style="width:100%;margin-bottom:2.5mm"><tr><td style="width:58%;padding:1mm 2mm">' +

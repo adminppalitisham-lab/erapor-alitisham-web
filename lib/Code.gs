@@ -19,7 +19,7 @@
  * ============================================================
  */
 
-const VERSI = 'AI-4.6';
+const VERSI = 'AI-4.7';
 const PERAN = ['Admin', 'Ustadz Mapel', 'Ustadz Tahfidz', 'Wali Kelas'];
 const PASSWORD_AWAL = 'admin123';
 const LAMA_SESI = 21600;   // 6 jam (detik)
@@ -36,7 +36,7 @@ const SKEMA = {
   Users:       ['ID', 'Username', 'Nama', 'Peran', 'PasswordHash', 'Salt', 'Aktif', 'Dibuat', 'WajibGanti'],
   TahunAjaran: ['ID', 'TahunAjaran', 'Semester', 'Aktif', 'Terkunci', 'Dibuat'],
   Tingkat:     ['ID', 'Nama', 'NamaArab', 'Urutan'],
-  Kelas:       ['ID', 'TingkatID', 'Nama', 'NamaArab', 'WaliKelasID', 'Urutan', 'Gender', 'Target'],
+  Kelas:       ['ID', 'TingkatID', 'Nama', 'NamaArab', 'WaliKelasID', 'Urutan', 'Gender', 'Target', 'Kampus'],
   Mapel:       ['ID', 'Nama', 'NamaArab', 'Jenis', 'Kitab', 'KelasIDs', 'Urutan'],
   Santri:      ['ID', 'NIS', 'Nama', 'JK', 'KelasID', 'Status', 'Dibuat', 'MusyrifID',
                 'TempatLahir', 'TanggalLahir', 'AnakKe', 'Alamat', 'AsalSekolah', 'TanggalMasuk',
@@ -89,6 +89,7 @@ const CONFIG_DEFAULT = [
   ['namaPondokArab',     '',                          'Nama pondok (tulisan Arab)'],
   ['yayasan',            "Yayasan Islam Al-I'tisham Gunungkidul", 'Nama yayasan penaung'],
   ['alamat',             'Gg. Wijayakusuma No. 140, Kepek 1, Kepek, Wonosari, Gunungkidul, DIY', 'Alamat lengkap pondok'],
+  ['kampus',             '[]',                        'Daftar kampus (nama & alamat), dipilih per kelas'],
   ['kota',               'Wonosari',                  'Kota/tempat penandatanganan rapor'],
   ['telepon',            '(0274) 2901560',            'Telepon/HP lembaga'],
   ['website',            'www.alitisham.com',         'Website lembaga'],
@@ -420,6 +421,15 @@ function simpanConfig_(d, u) {
   if ('predikat' in d) d.predikat = JSON.stringify(cekPredikat_(d.predikat));
   if ('predikatAkhlak' in d) d.predikatAkhlak = JSON.stringify(cekPredikatAkhlak_(d.predikatAkhlak));
   if ('jenjang' in d) d.jenjang = JSON.stringify(cekJenjang_(d.jenjang));
+  if ('kampus' in d) {
+    const nama = {};
+    d.kampus = JSON.stringify((Array.isArray(d.kampus) ? d.kampus : []).map(function (k) { return { nama: teks_(k.nama), alamat: teks_(k.alamat) }; })
+      .filter(function (k) { return k.nama || k.alamat; }).map(function (k) {
+        if (!k.nama) throw galat_('Nama kampus wajib diisi.');
+        if (nama[k.nama.toLowerCase()]) throw galat_('Nama kampus "' + k.nama + '" ganda.');
+        nama[k.nama.toLowerCase()] = 1; return k;
+      }));
+  }
   ['tahfidzTarget', 'tahfidzTargetP'].forEach(function (k) { if (k in d) d[k] = d[k] === 'Tidak' ? 'Tidak' : 'Ya'; });
   ['tahfidzUjian', 'tahfidzUjianP'].forEach(function (k) {
     if (k in d && ['keduanya', 'lisan', 'tulis', 'tidak'].indexOf(d[k]) < 0) throw galat_('Pilihan ujian tahfidz tidak dikenal.');
@@ -562,12 +572,12 @@ function simpanKelas_(d, u) {
   if (d.ID) {
     const r = cari_('Kelas', d.ID, rows);
     if (r.TingkatID !== tid) r.Urutan = maxUrut_(grup(tid)) + 1;
-    r.TingkatID = tid; r.Nama = nama; r.NamaArab = teks_(d.NamaArab); r.WaliKelasID = wali; r.Gender = gender;
+    r.TingkatID = tid; r.Nama = nama; r.NamaArab = teks_(d.NamaArab); r.WaliKelasID = wali; r.Gender = gender; r.Kampus = teks_(d.Kampus);
     ubah_('Kelas', r);
   } else {
     tambah_('Kelas', {
       ID: uid_(), TingkatID: tid, Nama: nama, NamaArab: teks_(d.NamaArab),
-      WaliKelasID: wali, Urutan: maxUrut_(grup(tid)) + 1, Gender: gender
+      WaliKelasID: wali, Urutan: maxUrut_(grup(tid)) + 1, Gender: gender, Kampus: teks_(d.Kampus)
     });
   }
   return state_(u);
@@ -1619,7 +1629,7 @@ function dataRapor_(d, u) {
   });
 
   return bersih_({
-    kelas: { ID: kelas.ID, Nama: kelas.Nama, Gender: kelas.Gender || '', Target: kelas.Target || '' },
+    kelas: { ID: kelas.ID, Nama: kelas.Nama, Gender: kelas.Gender || '', Target: kelas.Target || '', Kampus: kelas.Kampus || '' },
     tingkat: { Nama: tingkat ? tingkat.Nama : '' },
     wali: wali ? wali.Nama : '',
     ta: { ID: ta.ID, TahunAjaran: ta.TahunAjaran, Semester: ta.Semester },
@@ -2158,6 +2168,8 @@ function configObj_() {
   if (!Array.isArray(o.predikat) || !o.predikat.length) o.predikat = PREDIKAT_DEFAULT;
   try { o.predikatAkhlak = JSON.parse(o.predikatAkhlak); } catch (e) { o.predikatAkhlak = PREDIKAT_AKHLAK_DEFAULT; }
   if (!Array.isArray(o.predikatAkhlak) || !o.predikatAkhlak.length) o.predikatAkhlak = PREDIKAT_AKHLAK_DEFAULT;
+  try { o.kampus = JSON.parse(o.kampus); } catch (e) { o.kampus = []; }
+  if (!Array.isArray(o.kampus)) o.kampus = [];
   try { o.jenjang = JSON.parse(o.jenjang); } catch (e) { o.jenjang = JENJANG_DEFAULT; }
   if (!Array.isArray(o.jenjang) || !o.jenjang.length) o.jenjang = JENJANG_DEFAULT;
   ['tahfidzUjian', 'tahfidzUjianP'].forEach(function (k) { if (['keduanya', 'lisan', 'tulis', 'tidak'].indexOf(o[k]) < 0) o[k] = 'keduanya'; });
