@@ -19,7 +19,7 @@
  * ============================================================
  */
 
-const VERSI = 'AI-4.8';
+const VERSI = 'AI-4.9';
 const PERAN = ['Admin', 'Ustadz Mapel', 'Ustadz Tahfidz', 'Wali Kelas'];
 const PASSWORD_AWAL = 'admin123';
 const LAMA_SESI = 21600;   // 6 jam (detik)
@@ -199,6 +199,7 @@ function logout(token) {
  */
 const AKSI = {
   muat:          { f: function (d, u) { return state_(u); } },
+  monitoring:    { f: monitoring_ },
   segarkan:      { f: function (d, u) { bersihkanSemuaCache(); return state_(u); } },
   gantiPassword: { tulis: true, f: gantiPassword_ },
 
@@ -1429,6 +1430,87 @@ function progres_(ta) {
     });
   });
   return hasil;
+}
+
+
+/* ============================================================
+ *  MONITORING KELENGKAPAN (semester aktif)
+ *  Admin melihat semuanya; pengguna lain hanya tugasnya sendiri.
+ * ============================================================ */
+function monitoring_(d, u) {
+  const ta = taAktif_();
+  if (!ta) return { ta: null, santri: {}, mapel: [], tahfidz: [], wali: [] };
+  const admin = punya_(u, 'Admin'), cf = configObj_();
+  const santriKelas = {}, aktif = {};
+  baca_('Santri').filter(function (s) { return s.Status === 'Aktif'; }).forEach(function (s) {
+    (santriKelas[s.KelasID] = santriKelas[s.KelasID] || []).push(s.ID);
+    aktif[s.ID] = { n: s.Nama, i: s.NIS || '', k: s.KelasID };
+  });
+  const nama = {}; baca_('Users').forEach(function (x) { nama[x.ID] = x.Nama; });
+  const tugas = baca_('Penugasan');
+  const pengampu = function (jenis, kid, mid) { return tugas.filter(function (p) { return p.Jenis === jenis && p.KelasID === kid && (jenis === 'Tahfidz' || p.MapelID === mid); })[0]; };
+  const terisi = function (v) { return String(v === undefined || v === null ? '' : v).trim() !== ''; };
+  const kumpul = function (sheet, syarat) { const o = {}; baca_(sheet).forEach(function (r) { if (r.TAID === ta.ID && aktif[r.SantriID] && syarat(r)) o[r.SantriID + (r.MapelID ? '|' + r.MapelID : '')] = true; }); return o; };
+  const belum = function (ids, ada) { return ids.filter(function (id) { return !ada(id); }); };
+
+  // ---- Nilai mapel
+  const nilai = kumpul('Nilai_Mapel', function (r) { return terisi(r.Nilai); });
+  const capaian = {}; baca_('Capaian').forEach(function (r) { if (r.TAID === ta.ID && terisi(r.Capaian)) capaian[r.MapelID + '|' + r.KelasID] = true; });
+  const mapel = [];
+  baca_('Mapel').forEach(function (m) {
+    String(m.KelasIDs || '').split(',').filter(String).forEach(function (kid) {
+      const ids = santriKelas[kid] || [], p = pengampu('Mapel', kid, m.ID);
+      if (!admin && !(p && p.UstadzID === u.ID)) return;
+      const b = belum(ids, function (id) { return nilai[id + '|' + m.ID]; });
+      mapel.push({ KelasID: kid, MapelID: m.ID, Mapel: m.Nama, Jenis: m.Jenis || '', UstadzID: p ? p.UstadzID : '', Ustadz: p ? nama[p.UstadzID] || '' : '',
+        n: ids.length, isi: ids.length - b.length, belum: b, capaian: !!capaian[m.ID + '|' + kid] });
+    });
+  });
+
+  // ---- Tahfidz
+  const juz = kumpul('Nilai_Tahfidz', function (r) { return ASPEK_TAHFIDZ.every(function (k) { return terisi(r[k]); }); });
+  const target = kumpul('Target_Hafalan', function (r) { return terisi(r.Target); });
+  const ujianBaris = {}; baca_('Ujian_Tahfidz').forEach(function (r) { if (r.TAID === ta.ID && aktif[r.SantriID]) ujianBaris[r.SantriID] = r; });
+  const totalH = baca_('Hafalan_Total');
+  const kelasList = baca_('Kelas');
+  const tahfidz = [];
+  kelasList.forEach(function (k) {
+    const ids = santriKelas[k.ID] || [], p = pengampu('Tahfidz', k.ID);
+    if (!ids.length) return;
+    if (!admin && !(p && p.UstadzID === u.ID)) return;
+    const slot = slotKelas_(ta, k.ID);
+    const kolU = kolomUjian_(k.Gender), pakaiT = pakaiTarget_(k.Gender, cf);
+    const riw = {};
+    if (slot.JenjangID) totalH.forEach(function (r) { if (r.JenjangID === slot.JenjangID && Number(r.Semester) === Number(slot.Semester) && aktif[r.SantriID] && terisi(r.Total)) riw[r.SantriID] = true; });
+    tahfidz.push({ KelasID: k.ID, Gender: k.Gender || '', UstadzID: p ? p.UstadzID : '', Ustadz: p ? nama[p.UstadzID] || '' : '', n: ids.length,
+      juz: belum(ids, function (id) { return juz[id]; }),
+      target: pakaiT ? belum(ids, function (id) { return target[id]; }) : null,
+      slot: !!slot.JenjangID, slotTersimpan: !!slot.tersimpan,
+      riwayat: slot.JenjangID ? belum(ids, function (id) { return riw[id]; }) : ids.slice(),
+      ujian: kolU.length ? belum(ids, function (id) { const r = ujianBaris[id]; return r && kolU.every(function (c) { return terisi(r[c]); }); }) : null, kolomUjian: kolU });
+  });
+
+  // ---- Wali kelas
+  const genap = ta.Semester === 'Genap';
+  const kolW = ['Sakit', 'Izin', 'Alpa', 'Akhlak', 'Pengamalan'].concat(genap ? ['Keputusan'] : []);
+  const dw = {}; baca_('Data_Wali').forEach(function (r) { if (r.TAID === ta.ID && aktif[r.SantriID]) dw[r.SantriID] = r; });
+  const wali = [];
+  kelasList.forEach(function (k) {
+    const ids = santriKelas[k.ID] || [];
+    if (!ids.length) return;
+    if (!admin && k.WaliKelasID !== u.ID) return;
+    const kurang = {};
+    const b = belum(ids, function (id) { const r = dw[id] || {}; const x = kolW.filter(function (c) { return !terisi(r[c]); }); if (x.length) kurang[id] = x; return !x.length; });
+    wali.push({ KelasID: k.ID, Gender: k.Gender || '', WaliID: k.WaliKelasID || '', Wali: nama[k.WaliKelasID] || '', n: ids.length, belum: b, kurang: kurang });
+  });
+
+  // Hanya santri yang muncul di daftar "belum" yang dikirim namanya
+  const perlu = {};
+  mapel.forEach(function (x) { x.belum.forEach(function (id) { perlu[id] = 1; }); });
+  tahfidz.forEach(function (x) { [x.juz, x.target || [], x.riwayat, x.ujian || []].forEach(function (a) { a.forEach(function (id) { perlu[id] = 1; }); }); });
+  wali.forEach(function (x) { x.belum.forEach(function (id) { perlu[id] = 1; }); });
+  const santri = {}; Object.keys(perlu).forEach(function (id) { santri[id] = aktif[id]; });
+  return { ta: { TahunAjaran: ta.TahunAjaran, Semester: ta.Semester }, admin: admin, genap: genap, kolomWali: kolW, santri: santri, mapel: mapel, tahfidz: tahfidz, wali: wali };
 }
 
 /* ============================================================
