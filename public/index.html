@@ -3356,7 +3356,7 @@ function urutKelas(kid) { const o = daftarOpsiKelas().map(function (x) { return 
 function barisMon(tab) {
   const M = S.mon, f = S.monF;
   if (tab === 'mapel') return M.mapel.filter(function (x) { return x.n && saringMon(x.KelasID, x.UstadzID); }).map(function (x) {
-    const st = !x.UstadzID && x.isi < x.n ? ['Belum ada pengampu', 'bg-slate-200 text-slate-700', -1] : statusIsi(x.isi, x.n, x.capaian ? '' : 'Capaian belum');
+    const st = !x.UstadzID && x.isi < x.n ? ['Belum ada pengampu', 'bg-slate-200 text-slate-700', -1] : statusIsi(x.isi, x.n);
     return { x: x, st: st, persen: x.isi / x.n, kunci: 'm|' + x.MapelID + '|' + x.KelasID };
   }).filter(function (r) { return !f.belum || r.st[0] !== 'Lengkap'; })
     .sort(function (a, b) { return a.persen - b.persen || urutKelas(a.x.KelasID) - urutKelas(b.x.KelasID); });
@@ -3391,7 +3391,7 @@ function barisMon(tab) {
 function teksPengingat(p) {
   const M = S.mon, kel = function (kid) { return namaKelas(kid); };
   const baris = [];
-  p.mapel.forEach(function (x) { baris.push('• Nilai ' + x.Mapel + ' – ' + kel(x.KelasID) + ': ' + (x.n - x.isi) + ' santri belum' + (x.capaian ? '' : '; capaian belum diisi')); });
+  p.mapel.forEach(function (x) { baris.push('• Nilai ' + x.Mapel + ' – ' + kel(x.KelasID) + ': ' + (x.n - x.isi) + ' santri belum'); });
   p.tahfidz.forEach(function (x) {
     const b = []; if (!x.slot) b.push('slot jenjang belum dipilih');
     if (x.juz.length) b.push('nilai juz ' + x.juz.length + ' santri'); if (x.target && x.target.length) b.push('target ' + x.target.length + ' santri');
@@ -3442,13 +3442,13 @@ HALAMAN.monitoring = function () {
   const chip = function (st) { return '<span class="lencana ' + st[1] + '">' + esc(st[0]) + '</span>'; };
   if (!R.length) return html + kosong('fa-circle-check', f.belum ? 'Alhamdulillah, semua isian pada saringan ini sudah lengkap.' : 'Tidak ada data pada saringan ini.');
   if (tab === 'mapel') {
-    html += '<div class="kartu overflow-x-auto"><table class="tbl"><thead><tr><th>' + esc(istK()) + '</th><th>Mapel</th><th>Pengampu</th><th>Nilai terisi</th><th>Capaian</th><th>Status</th><th></th></tr></thead><tbody>' + R.map(function (r) {
+    html += '<div class="kartu overflow-x-auto"><table class="tbl"><thead><tr><th>' + esc(istK()) + '</th><th>Mapel</th><th>Pengampu</th><th>Nilai terisi</th><th>Status</th><th></th></tr></thead><tbody>' + R.map(function (r) {
       const x = r.x;
       return '<tr><td class="whitespace-nowrap">' + esc(namaKelas(x.KelasID)) + '</td><td><b>' + esc(x.Mapel) + '</b><div class="text-xs text-slate-500">' + esc(x.Jenis) + '</div></td>' +
         '<td>' + (x.Ustadz ? esc(x.Ustadz) : '<span class="text-orange-600">Belum ada</span>') + '</td><td>' + batangIsi(x.isi, x.n) + '<div>' + tombolRinci(r.kunci, x.belum.length) + '</div></td>' +
-        '<td>' + (x.capaian ? '<i class="fa-solid fa-check text-green-600"></i>' : '<span class="text-xs text-red-600">belum</span>') + '</td><td>' + chip(r.st) + '</td>' +
+        '<td>' + chip(r.st) + '</td>' +
         '<td><button class="btn btn-abu !py-1 !px-3" onclick="buka(\'nilai\');bukaLembar(\'diniyah\',\'' + x.KelasID + '\',\'' + x.MapelID + '\')">Buka lembar</button></td></tr>' +
-        (buka[r.kunci] ? '<tr><td colspan="7" class="text-sm bg-slate-50"><b>Belum dinilai:</b> ' + namaSantriMon(x.belum) + '</td></tr>' : '');
+        (buka[r.kunci] ? '<tr><td colspan="6" class="text-sm bg-slate-50"><b>Belum dinilai:</b> ' + namaSantriMon(x.belum) + '</td></tr>' : '');
     }).join('') + '</tbody></table></div>';
   } else if (tab === 'tahfidz') {
     html += '<div class="kartu overflow-x-auto"><table class="tbl"><thead><tr><th>' + esc(istK()) + '</th><th>Pengampu</th><th>Slot jenjang</th><th>Belum diisi (santri)</th><th>Status</th><th></th></tr></thead><tbody>' + R.map(function (r) {
@@ -3495,8 +3495,8 @@ async function unduhMonitoring() {
       lebar.forEach(function (w, i) { ws.getColumn(i + 1).width = w; ws.getColumn(i + 1).alignment = { vertical: 'top', wrapText: i === lebar.length - 1 }; });
     };
     const nm = function (ids) { return ids.map(function (id) { return (M.santri[id] || {}).n || '?'; }).join(', '); };
-    lembar('Nilai mapel', [istK(), 'Mapel', 'Pengampu', 'Terisi', 'Jumlah santri', 'Capaian', 'Status', 'Santri belum dinilai'],
-      barisMon('mapel').map(function (r) { const x = r.x; return [namaKelas(x.KelasID), x.Mapel, x.Ustadz || '(belum ada)', x.isi, x.n, x.capaian ? 'sudah' : 'belum', r.st[0], nm(x.belum)]; }), [22, 26, 24, 9, 10, 10, 18, 80]);
+    lembar('Nilai mapel', [istK(), 'Mapel', 'Pengampu', 'Terisi', 'Jumlah santri', 'Status', 'Santri belum dinilai'],
+      barisMon('mapel').map(function (r) { const x = r.x; return [namaKelas(x.KelasID), x.Mapel, x.Ustadz || '(belum ada)', x.isi, x.n, r.st[0], nm(x.belum)]; }), [22, 26, 24, 9, 10, 18, 80]);
     lembar('Tahfidz', [istK(), 'Pengampu', 'Slot jenjang', 'Nilai juz belum', 'Target belum', 'Riwayat belum', 'Ujian belum', 'Status', 'Rincian santri'],
       barisMon('tahfidz').map(function (r) { const x = r.x;
         return [namaKelas(x.KelasID), x.Ustadz || '(belum ada)', x.slot ? 'ada' : 'belum dipilih', x.juz.length, x.target ? x.target.length : '-', x.riwayat.length, x.ujian ? x.ujian.length : '-', r.st[0],
@@ -3530,7 +3530,7 @@ function panelTugasSaya() {
   muatMonitoring();
   if (!S.mon) return '';
   const item = [];
-  barisMon('mapel').forEach(function (r) { const x = r.x; item.push(['Nilai ' + x.Mapel + ' · ' + namaKelas(x.KelasID), (x.n - x.isi) + ' santri belum dinilai' + (x.capaian ? '' : (x.n - x.isi ? ', ' : '') + (x.capaian ? '' : 'capaian belum diisi')), "buka('nilai');bukaLembar('diniyah','" + x.KelasID + "','" + x.MapelID + "')"]); });
+  barisMon('mapel').forEach(function (r) { const x = r.x; item.push(['Nilai ' + x.Mapel + ' · ' + namaKelas(x.KelasID), (x.n - x.isi) + ' santri belum dinilai', "buka('nilai');bukaLembar('diniyah','" + x.KelasID + "','" + x.MapelID + "')"]); });
   barisMon('tahfidz').forEach(function (r) { const x = r.x; item.push(['Tahfidz · ' + namaKelas(x.KelasID), (x.slot ? '' : 'slot jenjang belum dipilih; ') + r.bag.filter(function (b) { return b[2].length; }).map(function (b) { return b[1].toLowerCase() + ' ' + b[2].length + ' santri'; }).join(', '), "buka('tahfidz');bukaLembar('tahfidz','" + x.KelasID + "')"]); });
   barisMon('wali').forEach(function (r) { const x = r.x; item.push(['Wali ' + istK().toLowerCase() + ' · ' + namaKelas(x.KelasID), x.belum.length + ' santri belum lengkap', "buka('wali');bukaLembar('wali','" + x.KelasID + "')"]); });
   if (!item.length) return '<section class="kartu p-5"><h2 class="font-semibold mb-1">Isian Anda</h2><p class="text-sm text-green-700"><i class="fa-solid fa-circle-check mr-1"></i>Alhamdulillah, semua isian Anda semester ini sudah lengkap.</p></section>';
