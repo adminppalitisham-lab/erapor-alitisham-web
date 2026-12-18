@@ -19,7 +19,7 @@
  * ============================================================
  */
 
-const VERSI = 'AI-4.9';
+const VERSI = 'AI-5.0';
 const PERAN = ['Admin', 'Ustadz Mapel', 'Ustadz Tahfidz', 'Wali Kelas'];
 const PASSWORD_AWAL = 'admin123';
 const LAMA_SESI = 21600;   // 6 jam (detik)
@@ -1665,9 +1665,16 @@ function dataRapor_(d, u) {
     if (!aktif && daftarJ.length) aktif = daftarJ[0].id;
     let jalur = jalurJenjang_(aktif, daftarJ);
     // Ganti jenjang di jalur dengan jenjang seurutan yang benar-benar diisi untuk santri ini
-    jalur = jalur.map(function (j) {
+    // Satu jenjang per urutan (mis. MA atau SMK): yang diisi untuk santri ini, bila tidak ada pakai yang pertama.
+    const perUrutan = {}, urutanJalur = [];
+    jalur.forEach(function (j) {
+      if (!(j.urutan in perUrutan)) { urutanJalur.push(j.urutan); perUrutan[j.urutan] = j; }
+      if (!punya[perUrutan[j.urutan].id] && punya[j.id]) perUrutan[j.urutan] = j;
+    });
+    jalur = urutanJalur.map(function (ur) {
+      const j = perUrutan[ur];
       if (punya[j.id]) return j;
-      return daftarJ.filter(function (x) { return x.urutan === j.urutan && punya[x.id]; })[0] || j;
+      return daftarJ.filter(function (x) { return x.urutan === ur && punya[x.id]; })[0] || j;
     });
     return {
       awal: s.HafalanAwal === '' || s.HafalanAwal == null ? null : Number(s.HafalanAwal),
